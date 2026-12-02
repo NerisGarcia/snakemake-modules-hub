@@ -8,7 +8,7 @@ summary_table: "data/results/03_qc/assembly_pipeline_summary.tsv"
 
 kraken_db: "/path/to/kraken2_db"
 bakta_db: "/Users/ngarcia-gonzalez/Desktop/SOFTWARE_NGG/DATABASES/bakta/27apr2026/db-light"
-busco_lineage: "lactobacillales_odb10"
+busco_lineage_path: "/path/to/lineages/lactobacillales_odb10"
 checkm2_db: "/Users/ngarcia-gonzalez/Desktop/SOFTWARE_NGG/DATABASES/checkm2/CheckM2_database/uniref100.KO.1.dmnd"
 
 

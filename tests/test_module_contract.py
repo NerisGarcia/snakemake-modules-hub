@@ -255,6 +255,8 @@ class ModuleContractTests(unittest.TestCase):
     def test_single_file_sample_modules_select_each_sample(self):
         for sample in ("alpha", "beta"):
             (self.raw / f"{sample}.fasta").write_text(f">{sample}\nACGT\n")
+        lineage = self.root / "bacteria_odb12"
+        lineage.mkdir()
         common = {
             "sample_file": str(self.samples),
             "input_dir": str(self.raw),
@@ -264,7 +266,7 @@ class ModuleContractTests(unittest.TestCase):
         }
         cases = [
             ("modules/03_gene_annotation/bakta/Snakefile", {"bakta_db": "test-db"}, "bakta/{sample}.gff3"),
-            ("modules/02_assembly/busco/Snakefile", {"busco_lineage": "bacteria"}, "BUSCO/{sample}_busco_short_summary.txt"),
+            ("modules/02_assembly/busco/Snakefile", {"busco_lineage_path": str(lineage)}, "BUSCO/bacteria_odb12/{sample}_busco_short_summary.txt"),
             ("modules/02_assembly/checkm2/Snakefile", {"checkm2_db": str(self.samples)}, "CheckM2/{sample}/quality_report.tsv"),
         ]
         for snakefile, extra, expected in cases:
@@ -274,6 +276,71 @@ class ModuleContractTests(unittest.TestCase):
                 for sample in ("alpha", "beta"):
                     self.assertIn(f"{sample}.fasta", output)
                     self.assertIn(expected.format(sample=sample), output)
+
+    def test_busco_uses_local_lineage_for_parallel_samples(self):
+        lineage = self.root / "lineage data" / "bacteria_odb12.2"
+        lineage.mkdir(parents=True)
+        for sample in ("alpha", "beta"):
+            (self.raw / f"{sample}.fna").write_text(f">{sample}\nACGT\n")
+        bindir = self.root / "bin"
+        bindir.mkdir()
+        executable = bindir / "busco"
+        executable.write_text(
+            "#!/usr/bin/env python3\n"
+            "import os, pathlib, sys\n"
+            "args = sys.argv[1:]\n"
+            "def value(flag): return args[args.index(flag) + 1]\n"
+            "assert '--offline' in args\n"
+            "assert value('-l') == os.environ['EXPECTED_LINEAGE']\n"
+            "sample = value('-o')\n"
+            "name = pathlib.Path(value('-l')).name\n"
+            "output = pathlib.Path(value('--out_path')) / sample\n"
+            "(output / ('run_' + name)).mkdir(parents=True)\n"
+            "(output / ('short_summary.specific.' + name + '.' + sample + '.txt')).write_text(sample)\n"
+            "(output / ('run_' + name) / 'full_table.tsv').write_text(sample)\n"
+        )
+        executable.chmod(0o755)
+        env = os.environ.copy()
+        env["PATH"] = f"{bindir}{os.pathsep}{env['PATH']}"
+        env["EXPECTED_LINEAGE"] = str(lineage)
+        results = self.root / "results with spaces"
+        self.run_snakemake(
+            "modules/02_assembly/busco/Snakefile",
+            {
+                "sample_file": str(self.samples),
+                "input_dir": str(self.raw),
+                "input_extension": ".fna",
+                "out_dir": str(results),
+                "busco_lineage_path": "lineage data/bacteria_odb12.2/",
+                "threads": 1,
+            },
+            "--cores", "2",
+            env=env,
+        )
+        output = results / "BUSCO" / lineage.name
+        for sample in ("alpha", "beta"):
+            for suffix in ("short_summary.txt", "full_table.tsv"):
+                self.assertEqual((output / f"{sample}_busco_{suffix}").read_text(), sample)
+
+    def test_busco_rejects_missing_lineage_directory(self):
+        config = {
+            "sample_file": str(self.samples),
+            "input_dir": str(self.raw),
+            "input_extension": ".fna",
+            "out_dir": str(self.root / "results"),
+            "threads": 1,
+        }
+        for extra, message in (
+            ({"busco_lineage": "bacteria_odb12"}, "busco_lineage_path must specify"),
+            ({"busco_lineage_path": ""}, "busco_lineage_path must specify"),
+            ({"busco_lineage_path": "bacteria_odb12"}, "BUSCO lineage directory does not exist"),
+        ):
+            with self.subTest(extra=extra):
+                with self.assertRaises(subprocess.CalledProcessError) as error:
+                    self.run_snakemake(
+                        "modules/02_assembly/busco/Snakefile", {**config, **extra}, "--dry-run"
+                    )
+                self.assertIn(message, error.exception.stdout + error.exception.stderr)
 
     def test_duplicate_sample_names_are_rejected(self):
         self.samples.write_text("alpha\nalpha\n")
@@ -445,13 +512,15 @@ class ModuleContractTests(unittest.TestCase):
         genomes = self.root / "genomes.txt"
         genomes.write_text("".join(f"{self.raw / (sample + '.fna')}\n" for sample in samples))
         results = self.root / "results"
+        lineage = self.root / "bacteria_odb12"
+        lineage.mkdir()
         common = {
             "sample_file": str(self.samples),
             "input_dir": str(self.raw),
             "input_extension": ".fna",
             "bakta_db": "test-db",
             "checkm2_db": str(self.samples),
-            "busco_lineage": "bacteria",
+            "busco_lineage_path": str(lineage),
             "threads": dict.fromkeys(("fastp", "kraken2", "shovill", "bakta", "busco", "quast", "checkm2", "gtdbtk"), 1),
         }
         cases = [

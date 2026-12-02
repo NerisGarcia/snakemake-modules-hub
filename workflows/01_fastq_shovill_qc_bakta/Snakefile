@@ -29,7 +29,8 @@ kraken_dir = f"{results_dir}/kraken2"
 assembly_dir = f"{results_dir}/01_assembly/shovill"
 annotation_dir = f"{results_dir}/02_annotation/bakta"
 qc_dir = f"{results_dir}/03_qc"
-busco_output = f"{qc_dir}/BUSCO"
+busco_lineage = os.path.basename(os.path.abspath(config["busco_lineage_path"]))
+busco_output = f"{qc_dir}/BUSCO/{busco_lineage}"
 quast_output = f"{qc_dir}/QUAST"
 checkm2_output = f"{qc_dir}/CheckM2"
 summary_table = config["summary_table"]
@@ -77,7 +78,7 @@ module_configs = {
         "input_dir": annotation_dir,
         "input_extension": ".fna",
         "out_dir": qc_dir,
-        "busco_lineage": config["busco_lineage"],
+        "busco_lineage_path": config["busco_lineage_path"],
         "threads": config["threads"]["busco"],
     },
     "quast": {

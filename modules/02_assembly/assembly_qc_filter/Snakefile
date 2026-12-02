@@ -1,0 +1,69 @@
+import os
+
+sample_file = config["sample_file"]
+input_file = config["input_file"]
+quast_dir = config["quast_dir"]
+checkm2_dir = config["checkm2_dir"]
+busco_dir = config["busco_dir"]
+dataset_name = config["dataset_name"]
+out_dir = os.path.join(config["out_dir"], "assembly_qc_filter")
+options = config["assembly_qc_filter"]
+
+if not dataset_name or os.path.basename(dataset_name) != dataset_name:
+    raise ValueError("dataset_name must be a non-empty filename")
+
+
+def report_inputs(wildcards):
+    with open(sample_file) as handle:
+        samples = [
+            line.strip() for line in handle
+            if line.strip() and not line.lstrip().startswith("#")
+        ]
+    if not samples or len(samples) != len(set(samples)):
+        raise ValueError("sample_file must contain unique sample IDs")
+    if any(os.path.basename(sample) != sample or sample in {".", ".."} for sample in samples):
+        raise ValueError("sample IDs must not contain path separators")
+    return (
+        expand(os.path.join(quast_dir, "{sample}.quast.transposed_report.tsv"), sample=samples)
+        + expand(os.path.join(checkm2_dir, "{sample}/quality_report.tsv"), sample=samples)
+        + expand(os.path.join(busco_dir, "{sample}_busco_full_table.tsv"), sample=samples)
+    )
+
+
+rule all:
+    input:
+        os.path.join(out_dir, f"{dataset_name}_assembly_qc_summary.tsv"),
+        os.path.join(out_dir, f"{dataset_name}_assembly_qc_filtering_thresholds.tsv"),
+        os.path.join(out_dir, f"{dataset_name}.qc_passed.accessions.txt"),
+        os.path.join(out_dir, f"{dataset_name}.qc_passed.noMAGs.accessions.txt"),
+        os.path.join(out_dir, f"{dataset_name}_assembly_qc_plots.pdf")
+
+
+rule assembly_qc_filter:
+    input:
+        samples=sample_file,
+        metadata=input_file,
+        script=workflow.source_path("scripts/assembly_qc_filter.R"),
+        reports=report_inputs
+    output:
+        summary=os.path.join(out_dir, f"{dataset_name}_assembly_qc_summary.tsv"),
+        thresholds=os.path.join(out_dir, f"{dataset_name}_assembly_qc_filtering_thresholds.tsv"),
+        passed=os.path.join(out_dir, f"{dataset_name}.qc_passed.accessions.txt"),
+        passed_isolates=os.path.join(out_dir, f"{dataset_name}.qc_passed.noMAGs.accessions.txt"),
+        plot=os.path.join(out_dir, f"{dataset_name}_assembly_qc_plots.pdf")
+    params:
+        quast=quast_dir,
+        checkm2=checkm2_dir,
+        busco=busco_dir,
+        dataset=dataset_name,
+        mad=options["mad_multiplier"],
+        completeness=options["checkm2_min_completeness"],
+        contamination=options["checkm2_max_contamination"]
+    conda:
+        "environment.yaml"
+    shell:
+        "Rscript {input.script:q} {input.samples:q} {input.metadata:q} "
+        "{params.quast:q} {params.checkm2:q} {params.busco:q} {params.dataset:q} "
+        "{params.mad:q} {params.completeness:q} {params.contamination:q} "
+        "{output.summary:q} {output.thresholds:q} {output.passed:q} "
+        "{output.passed_isolates:q} {output.plot:q}"

@@ -1,8 +1,16 @@
 
+import os
+
 sample_file = config["sample_file"]
 input_dir = config["input_dir"]
 input_extension = config["input_extension"]
-busco_lineage = config["busco_lineage"]
+lineage_path = config.get("busco_lineage_path")
+if not isinstance(lineage_path, str) or not lineage_path.strip():
+    raise ValueError("busco_lineage_path must specify a local lineage directory")
+lineage_path = os.path.abspath(lineage_path)
+if not os.path.isdir(lineage_path):
+    raise ValueError(f"BUSCO lineage directory does not exist: {lineage_path}")
+busco_lineage = os.path.basename(lineage_path)
 busco_output = f'{config["out_dir"]}/BUSCO/{busco_lineage}'
 
 def busco_targets(wildcards):
@@ -36,14 +44,14 @@ rule busco:
         out4 =  f"{busco_output}/{{sample}}_busco_full_table.tsv",
 
         sample = f"{{sample}}",
-        lineage = busco_lineage
+        lineage = lineage_path
 
     threads: config["threads"]
     conda:
         "busco.yaml"
     shell:
         """
-        busco -i {input} -o {params.sample} -l {params.lineage} -m genome --out_path {params.out_dir} --force --cpu {threads} 
-        mv  {params.out1} {params.out2}
-        mv {params.out3} {params.out4}
+        busco -i {input:q} -o {params.sample:q} -l {params.lineage:q} -m genome --out_path {params.out_dir:q} --offline --force --cpu {threads}
+        mv {params.out1:q} {params.out2:q}
+        mv {params.out3:q} {params.out4:q}
         """

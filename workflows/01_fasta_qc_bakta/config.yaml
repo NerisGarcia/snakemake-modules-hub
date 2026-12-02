@@ -10,7 +10,7 @@ summary_table: "data/test/Wporifererum_ncbi.pipeline_summary.tsv"
 bakta_db: "/path/to/bakta/db-light"
 checkm2_db: "/path/to/CheckM2_database/uniref100.KO.1.dmnd"
 
-busco_lineage: "bacteria_odb12"
+busco_lineage_path: "/path/to/lineages/bacteria_odb12"
 
 threads:
   bakta: 4

@@ -73,7 +73,7 @@ clean_dir: "data/clean"
 genomics_results_dir: "data/results"
 summary_table: "data/results/03_qc/pipeline_summary.tsv"
 bakta_db: "/path/to/bakta/database"
-busco_lineage: "lactobacillales_odb10"
+busco_lineage_path: "/path/to/lineages/lactobacillales_odb10"
 ```
 
 Then run Snakemake directly:
@@ -125,7 +125,7 @@ input_extension: ".fna"
 genomics_results_dir: "data/results"
 summary_table: "data/results/03_qc/pipeline_summary.tsv"
 bakta_db: "/path/to/bakta/database"
-busco_lineage: "lactobacillales_odb10"
+busco_lineage_path: "/path/to/lineages/lactobacillales_odb10"
 ```
 
 Then run:
@@ -142,6 +142,16 @@ snakemake \
 Expected assembly names are based on `sample_file`, `input_dir`, and
 `input_extension`. The main outputs are the same annotation and QC layout
 described for the FASTQ workflow.
+
+Both workflows require a pre-downloaded BUSCO lineage directory. BUSCO runs
+offline and writes results under `BUSCO/<lineage-directory-name>`.
+
+### Filter assembly QC results
+
+The [assembly QC filter](modules/02_assembly/assembly_qc_filter/README.md)
+combines existing QUAST, CheckM2 and single-lineage BUSCO reports. It applies
+configurable isolate-derived QUAST and CheckM2 cutoffs and plots BUSCO
+without using it for filtering.
 
 ## 5. Run the reference-free pangenome and tree
 

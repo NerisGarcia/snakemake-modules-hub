@@ -1,0 +1,15 @@
+dataset_name: my_dataset
+sample_file: data/test/sample.list
+# Tab-separated table with columns id and Data_type; MAGs are excluded from
+# the reference population used to calculate QUAST thresholds.
+input_file: data/test/sample_metadata.tsv
+quast_dir: data/test/results/QUAST
+checkm2_dir: data/test/results/CheckM2
+# Directory containing full tables for one BUSCO lineage.
+busco_dir: data/test/results/BUSCO/bacteria_odb12
+out_dir: tests_runs/modules
+
+assembly_qc_filter:
+  mad_multiplier: 3.5
+  checkm2_min_completeness: 90
+  checkm2_max_contamination: 5

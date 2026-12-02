@@ -19,7 +19,8 @@ available_samples = [
 results_dir = config["genomics_results_dir"]
 annotation_dir = f"{results_dir}/02_annotation/bakta"
 qc_dir = f"{results_dir}/03_qc"
-busco_output = f"{qc_dir}/BUSCO/{config['busco_lineage']}"
+busco_lineage = os.path.basename(os.path.abspath(config["busco_lineage_path"]))
+busco_output = f"{qc_dir}/BUSCO/{busco_lineage}"
 quast_output = f"{qc_dir}/QUAST"
 checkm2_output = f"{qc_dir}/CheckM2"
 summary_table = config["summary_table"]
@@ -40,7 +41,7 @@ module busco_module:
     config:
         {"sample_file": config["sample_file"], "input_dir": annotation_dir,
          "input_extension": ".fna", "out_dir": qc_dir,
-         "busco_lineage": config["busco_lineage"], "threads": config["threads"]["busco"]}
+         "busco_lineage_path": config["busco_lineage_path"], "threads": config["threads"]["busco"]}
 
 module quast_module:
     snakefile: "../../modules/02_assembly/quast/Snakefile"
@@ -56,7 +57,8 @@ module checkm2_module:
          "input_extension": ".fna", "out_dir": qc_dir,
          "checkm2_db": config["checkm2_db"], "threads": config["threads"]["checkm2"]}
 
-use rule * from bakta_module exclude all as bakta_*
+use rule * from bakta_module exclude bakta_cleanup as bakta_*
+use rule bakta_cleanup from bakta_module as bakta_cleanup
 use rule * from busco_module exclude all as busco_*
 use rule * from quast_module exclude all as quast_*
 use rule * from checkm2_module exclude all as checkm2_*
