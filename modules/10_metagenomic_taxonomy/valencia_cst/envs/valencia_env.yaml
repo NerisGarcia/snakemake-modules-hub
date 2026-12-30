@@ -1,0 +1,11 @@
+name: valencia_env
+channels:
+  - conda-forge
+  - bioconda
+  - defaults
+dependencies:
+  - python>=3.8
+  - scipy
+  - numpy
+  - pandas
+  - matplotlib

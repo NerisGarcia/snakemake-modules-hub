@@ -19,7 +19,7 @@ available_samples = [
 ]
 
 results_dir = config["genomics_results_dir"]
-characterization_dir = f"{results_dir}/07_genome_characterization"
+characterization_dir = f"{results_dir}"
 amr_dir = f"{characterization_dir}/amrfinderplus"
 defensefinder_dir = f"{characterization_dir}/defensefinder"
 genomad_dir = f"{characterization_dir}/genomad"

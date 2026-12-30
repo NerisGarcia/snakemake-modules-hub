@@ -28,19 +28,8 @@ rule run_vista:
         """
         mkdir -p {OUT_DIR:q}
         mkdir -p {WORKING_DIR:q}
+        cd {OUT_DIR:q}
         Rscript {VISTA_EX:q} {input.virgo2_summary:q} {params.vista_data_dir:q}
         echo "VISTA analysis completed" > {output.vista_output}
         """
 
-rule mv_vista_results:
-    input:
-        vista_output = f"{OUT_DIR}/VISTA_output.txt"
-    output:
-        final_output = f"{OUT_DIR}/VISTA.log"
-    params:
-        out_dir = OUT_DIR
-    shell:
-        """
-        mv mgCST_heatmap_*.pdf mgCSTs_*.csv norm_counts_genes_*.csv norm_counts_mgSs_mgCST_*.csv norm_counts_taxa_*.csv relabund_w_mgCSTs_*.csv {params.out_dir}
-        echo "VISTA analysis completed" > {output.final_output}
-        """

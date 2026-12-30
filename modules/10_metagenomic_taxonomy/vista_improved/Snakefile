@@ -1,0 +1,30 @@
+import os
+
+VIRGO2_SUMMARY_FILE = config["virgo2_summary_file"]
+OUT_DIR = f'{config["out_dir"]}/06_VISTA'
+DATASET = config["dataset_name"]
+VISTA_SCRIPT = config["path_vista_ex"]
+VISTA_DATA_DIR = config["path_vista_data_dir"]
+
+rule all:
+    input:
+        f"{OUT_DIR}/VISTA.log"
+
+rule run_vista:
+    input:
+        virgo2_summary = VIRGO2_SUMMARY_FILE
+    output:
+        vista_log = f"{OUT_DIR}/VISTA.log"
+    params:
+        out_dir = OUT_DIR,
+        vista_script = VISTA_SCRIPT,
+        vista_data_dir = VISTA_DATA_DIR
+    conda:
+        "envs/vista_env.yaml"
+    shell:
+        """
+        mkdir -p {params.out_dir:q}
+        cd {params.out_dir:q}
+        Rscript {params.vista_script:q} {input.virgo2_summary:q} {params.vista_data_dir:q}
+        echo "VISTA analysis completed" > {output.vista_log}
+        """

@@ -1,7 +1,3 @@
-
-#fastp output directory
-miniLen = config["fastp_min_length"]
-
 # DATASET
 DATASET_NAME = config["dataset_name"]
 DATASET = DATASET_NAME
@@ -15,359 +11,106 @@ SCRIPTS_DIR = f'{workflow.basedir}/scripts'
 INPUT_DIR = config["input_dir"]
 GRAL_OUT_DIR = config["out_dir"]
 
-FASTP_DIR = f'{GRAL_OUT_DIR}/01_fastp'
-CLEANIFIER_DIR = f'{GRAL_OUT_DIR}/02_cleanifier'
-KRAKEN_DIR = f'{GRAL_OUT_DIR}/03_kraken'
-VIRGO2_DIR = f'{GRAL_OUT_DIR}/04_virgo2'
+# DIRS - numbered for documentation/organization
+FASTP_QC_DIR = f'{GRAL_OUT_DIR}/01_fastp_qc'
+FASTP_FILTER_DIR = f'{GRAL_OUT_DIR}/02_fastp_filter'
+CLEANIFIER_DIR = f'{GRAL_OUT_DIR}/03_cleanifier'
+VIRGO2_DIR = f'{GRAL_OUT_DIR}/04_VIRGO2'
 VIRGO_DIR = VIRGO2_DIR
-VALENCIA_DIR = f'{GRAL_OUT_DIR}/05_valencia'
-VISTA_DIR = f'{GRAL_OUT_DIR}/06_vista'
-
+VALENCIA_DIR = f'{GRAL_OUT_DIR}/05_VALENCIA'
+VISTA_DIR = f'{GRAL_OUT_DIR}/06_VISTA'
 
 # PARAMS
-# cleanifyer index for human removal
 CLEANIFIER_INDEX = config["cleanifyer_index"]
+VLC_REF = config.get("speciateIT_valencia_ref", "VALENCIA2_CST_centroids_19Aug2024.csv")
+VIRGO2_SCRIPT = config.get("virgo2_script", "VIRGO2.py")
+VALENCIA_SCRIPT = config.get("valencia_script", "Valencia_v1.2.py")
 
-#DBs
-KRAKEN_DB = config["kraken_db"]
-VLC_REF = config["speciateIT_valencia_ref"]
-VIRGOTAXA_TO_RENAME = config["virgotaxa_to_rename"]
+# Import modules
+module fastp_qc_module:
+    snakefile: "../../modules/01_read_preprocessing/fastp_qc/Snakefile"
+    config:
+        {"sample_file": SAMPLEFILE, "input_dir": INPUT_DIR,
+         "pairend_extension_pattern": config.get("pairend_extension_pattern", ".R{read}"),
+         "input_extension": config.get("input_extension", ".fastq.gz"),
+         "out_dir": GRAL_OUT_DIR,
+         "fastp": {"extra_args": "--detect_adapter_for_pe"},
+         "threads": config.get("fastp_threads", config.get("threads", 8))}
 
+module fastp_filter_module:
+    snakefile: "../../modules/01_read_preprocessing/fastp_filter/Snakefile"
+    config:
+        {"sample_file": SAMPLEFILE, "input_dir": INPUT_DIR,
+         "pairend_extension_pattern": config.get("pairend_extension_pattern", ".R{read}"),
+         "input_extension": config.get("input_extension", ".fastq.gz"),
+         "out_dir": GRAL_OUT_DIR,
+         "fastp": {"extra_args": f"--length_required {config.get('fastp_min_length', 55)} --cut_window_size 4 --cut_mean_quality 12"},
+         "threads": config.get("fastp_threads", config.get("threads", 8))}
 
+module cleanifier_module:
+    snakefile: "../../modules/01_read_preprocessing/cleanifier/Snakefile"
+    config:
+        {"sample_file": SAMPLEFILE, "input_dir": FASTP_FILTER_DIR,
+         "pairend_extension_pattern": ".fastp_filter.R{read}",
+         "input_extension": ".fastq.gz",
+         "unpaired_input_pattern": "{sample}.fastp_filter.unpaired",
+         "out_dir": GRAL_OUT_DIR,
+         "cleanifier_index": CLEANIFIER_INDEX,
+         "threads": config.get("cleanifier_threads", config.get("threads", 16))}
+
+module virgo2_module:
+    snakefile: "../../modules/10_metagenomic_taxonomy/virgo2/Snakefile"
+    config:
+        {"sample_file": SAMPLEFILE, "dataset_name": DATASET_NAME,
+         "input_dir": CLEANIFIER_DIR,
+         "pairend_extension_pattern": ".cleanifier.R{read}",
+         "input_extension": ".fastq.gz",
+         "unpaired_input_pattern": "{sample}.cleanifier.unpaired",
+         "out_dir": GRAL_OUT_DIR,
+         "virgo2_script": VIRGO2_SCRIPT,
+         "threads": config.get("virgo2_threads", config.get("threads", 16))}
+
+module valencia_module:
+    snakefile: "../../modules/10_metagenomic_taxonomy/valencia_cst/Snakefile"
+    config:
+        {"virgo2_relabund_file": f'{VIRGO2_DIR}/03_taxonomy/{DATASET}.relAbund.csv',
+         "out_dir": GRAL_OUT_DIR,
+         "dataset_name": DATASET_NAME,
+         "speciateIT_valencia_ref": VLC_REF,
+         "valencia_script": VALENCIA_SCRIPT}
+
+module vista_module:
+    snakefile: "../../modules/10_metagenomic_taxonomy/vista_improved/Snakefile"
+    config:
+        {"virgo2_summary_file": f'{VIRGO2_DIR}/02_compile/{DATASET}.summary.NR.txt',
+         "out_dir": GRAL_OUT_DIR,
+         "dataset_name": DATASET_NAME,
+         "path_vista_ex": config.get("path_vista_ex", "run_VISTA.R"),
+         "path_vista_data_dir": config.get("path_vista_data_dir", "")}
+
+use rule * from fastp_qc_module exclude all as fastp_qc_*
+use rule * from fastp_filter_module exclude all as fastp_filter_*
+use rule * from cleanifier_module exclude all as cleanifier_*
+use rule * from virgo2_module exclude all as virgo2_*
+use rule * from valencia_module exclude all as valencia_*
+use rule * from vista_module exclude all as vista_*
 
 rule all:
+    default_target: True
     input:
-        expand(f'{FASTP_DIR}/{{sample}}_report.json', sample=SAMPLES),
-        expand(f'{FASTP_DIR}/{{sample}}_report.tsv', sample=SAMPLES),
-        expand(f'{FASTP_DIR}/{{sample}}.fastp.unpaired.fq.gz', sample=SAMPLES),
-        expand(f'{CLEANIFIER_DIR}/{{sample}}.fastp_clean.R1.fq.gz', sample=SAMPLES),
-        expand(f'{CLEANIFIER_DIR}/{{sample}}.fastp_clean.R2.fq.gz', sample=SAMPLES),
-        expand(f'{FASTP_DIR}/{{sample}}.fastp.unpaired.fq.gz', sample=SAMPLES),
-        expand(f'{CLEANIFIER_DIR}/qc/{{sample}}.fastp_clean.seqkit_stats.txt', sample=SAMPLES),
-        expand(f'{CLEANIFIER_DIR}/{{sample}}.fastp_clean.se.fq.gz', sample=SAMPLES),
-        expand(f'{VIRGO_DIR}/01_map/{{sample}}.out', sample=SAMPLES),
-        f'{VIRGO_DIR}/02_compile/{DATASET}.summary.NR.txt',
-        f'{VIRGO_DIR}/03_taxonomy/{DATASET}.relAbund.csv',
-        f'{VIRGO_DIR}/03_taxonomy/{DATASET}.readCount.csv'
-
-    
-
-
-
-    
-
-
-# 1. rawreads
-# outout number of reads and columns tagging samples with low read number _____________________________________________________________
-
-
-# 2. quality_control fastp _____________________________________________________________
-
-rule fastp:
-    input:
-        r1 = f'{INPUT_DIR}/{{sample}}.R1.fq.gz',
-        r2 = f'{INPUT_DIR}/{{sample}}.R2.fq.gz',
-
-    output:
-        r1 = f'{FASTP_DIR}/{{sample}}.fastp.R1.fq.gz',
-        r2 = f'{FASTP_DIR}/{{sample}}.fastp.R2.fq.gz',
-        un1 = f'{FASTP_DIR}/{{sample}}.fastp.unpaired.R1.fq.gz',
-        un2 = f'{FASTP_DIR}/{{sample}}.fastp.unpaired.R2.fq.gz',
-        json = f'{FASTP_DIR}/{{sample}}_report.json',
-        html = f'{FASTP_DIR}/{{sample}}_report.html'
-    params:
-        miniLen = miniLen,
-        sample = f'{FASTP_DIR}/{{sample}}'
-    threads:
-        config["fastp_threads"]
-    conda:
-        "virgo2_env"
-    shell:
-        """
-        fastp \
-        --in1 {input.r1} --in2 {input.r2} \
-        --out1 {output.r1} --out2 {output.r2} \
-         --unpaired1 {output.un1} --unpaired2 {output.un2} \
-        --html {output.html} --json {output.json} \
-        -w {threads} \
-        --detect_adapter_for_pe \
-        --trim_poly_g \
-        --cut_right \
-        --length_required {params.miniLen} \
-        --cut_window_size 4 \
-        --cut_mean_quality 12 
-        """
-
-rule fastp_report:
-    input:
-        json = f'{FASTP_DIR}/{{sample}}_report.json'
-
-    output:
-        tsv = f'{FASTP_DIR}/{{sample}}_report.tsv'
-    params:
-        delimiter = '\t'
-    script:
-        "scripts/fastp-json2csv.py"
-
-
-rule cat_fastq_unpaired:
-    input:
-        un2 = f'{FASTP_DIR}/{{sample}}.fastp.unpaired.R2.fq.gz',
-        un1 = f'{FASTP_DIR}/{{sample}}.fastp.unpaired.R1.fq.gz',
-
-    output:
-        un = f'{FASTP_DIR}/{{sample}}.fastp.unpaired.fq.gz'
-
-    shell:
-        """
-        cat {input.un1} {input.un2} > {output.un}
-        rm {input.un1} {input.un2}
-        """
-
-
-# 3. human removal with cleanifyer ________________________________________________
-
-
-rule cleanifyer_paired:
-    input:
-        r1 = f'{FASTP_DIR}/{{sample}}.fastp.R1.fq.gz',
-        r2 = f'{FASTP_DIR}/{{sample}}.fastp.R2.fq.gz'
-
-    output:
-        r1_clean = f'{CLEANIFIER_DIR}/{{sample}}.fastp_clean_1_keep.fq.gz',
-        r2_clean = f'{CLEANIFIER_DIR}/{{sample}}.fastp_clean_2_keep.fq.gz'
-    params:
-        c_index = CLEANIFIER_INDEX,
-        sample = f'{CLEANIFIER_DIR}/{{sample}}.fastp_clean'
-    
-    conda:
-        "virgo2_env"    
-    threads:
-        config["cleanifier_threads"]
-
-    shell:
-        """
-        cleanifier filter --index {params.c_index} -T {threads} --compression gz --compression-threads {threads} --compression-level 9 --threshold 0.5 --fastq {input.r1} --pairs {input.r2} --out {params.sample}
-
-        """
-
-rule cleanifyer_unpaired:
-    input:
-        un = f'{FASTP_DIR}/{{sample}}.fastp.unpaired.fq.gz'
-    output:
-        un_clean = f'{CLEANIFIER_DIR}/{{sample}}.fastp_clean.unpaired_keep.fq.gz'
-    params:
-        c_index = CLEANIFIER_INDEX,
-        sample = f'{CLEANIFIER_DIR}/{{sample}}.fastp_clean.unpaired'
-    conda:
-        "virgo2_env"   
-    threads:
-        config["cleanifier_threads"]
-
-    shell:
-        """
-        cleanifier filter --index {params.c_index} -T {threads} --compression gz --compression-threads {threads} --compression-level 9 --threshold 0.5 --fastq {input.un} --out {params.sample}
-        """
-
-rule change_cleanifier_names:
-    input:
-        r1_clean = f'{CLEANIFIER_DIR}/{{sample}}.fastp_clean_1_keep.fq.gz',
-        r2_clean = f'{CLEANIFIER_DIR}/{{sample}}.fastp_clean_2_keep.fq.gz',
-        un_clean = f'{CLEANIFIER_DIR}/{{sample}}.fastp_clean.unpaired_keep.fq.gz'
-
-
-    output:
-        r1_clean_new = f'{CLEANIFIER_DIR}/{{sample}}.fastp_clean.R1.fq.gz',
-        r2_clean_new = f'{CLEANIFIER_DIR}/{{sample}}.fastp_clean.R2.fq.gz',
-        un_clean_new = f'{CLEANIFIER_DIR}/{{sample}}.fastp_clean.unpaired.fq.gz'
-
-    shell:
-        """
-        mv {input.r1_clean} {output.r1_clean_new}
-        mv {input.r2_clean} {output.r2_clean_new}
-        mv {input.un_clean} {output.un_clean_new}
-        """
-
-rule cleanifyer_analytics:
-    input:
-        r1_clean = f'{CLEANIFIER_DIR}/{{sample}}.fastp_clean.R1.fq.gz',
-        r2_clean = f'{CLEANIFIER_DIR}/{{sample}}.fastp_clean.R2.fq.gz',
-        un_clean = f'{CLEANIFIER_DIR}/{{sample}}.fastp_clean.unpaired.fq.gz'
-
-    output:
-        analytics_dir = f'{CLEANIFIER_DIR}/qc/{{sample}}.fastp_clean.seqkit_stats.txt'
-
-    params:
-        sample =  f'{CLEANIFIER_DIR}/qc/{{sample}}.fastp_clean'
-    conda:
-        "virgo2_env"
-    shell:
-        """
-        seqkit stats {input.r1_clean} {input.r2_clean} {input.un_clean} > {params.sample}.seqkit_stats.txt
-        """
-
-
-# 4a. merge paired end for VIRGO2_____________________________________________________________
-rule se_for_virgo:
-    input:
-        r1_clean_new = f'{CLEANIFIER_DIR}/{{sample}}.fastp_clean.R1.fq.gz',
-        r2_clean_new = f'{CLEANIFIER_DIR}/{{sample}}.fastp_clean.R2.fq.gz',
-        un = f'{CLEANIFIER_DIR}/{{sample}}.fastp_clean.unpaired.fq.gz'
-
-    output:
-        se = f'{CLEANIFIER_DIR}/{{sample}}.fastp_clean.se.fq.gz'
-
-    threads:
-        config["virgo2_threads"]
-
-    shell:
-        """
-        cat {input.r1_clean_new} {input.r2_clean_new} {input.un} > {output.se}
-        """
-
-# 4b. run VIRGO2 - mapping_____________________________________________________________
-
-rule virgo2_map:
-    input:
-        se = f'{CLEANIFIER_DIR}/{{sample}}.fastp_clean.se.fq.gz'
-
-    output:
-        out = f'{VIRGO_DIR}/01_map/{{sample}}.out'
-
-    threads:
-        config["virgo2_threads"]
-    
-    params:
-        sample = f'{VIRGO_DIR}/01_map/{{sample}}'
-    conda:
-        "virgo2_env"
-
-    shell:
-        """
-       python /Users/ngarcia-gonzalez/Desktop/RESEARCH/snakemake-modules-hub/VIRGO2/VIRGO2.py map --bypass 0 --reads {input.se} --threads {threads} --outputPrefix {params.sample}
-        """
-
-# 4c. run VIRGO2 - compile_____________________________________________________________
-
-rule virgo2_compile:
-    input:
-        v_dir = f'{VIRGO_DIR}/01_map'
-
-    output:
-         out = f'{VIRGO_DIR}/02_compile/{DATASET}.summary.NR.txt'
-
-    threads:
-        config["virgo2_threads"]
-
-    params:
-        sample =f'{VIRGO_DIR}/02_compile/{DATASET}'
-
-    shell:
-        """
-        python /Users/ngarcia-gonzalez/Desktop/RESEARCH/snakemake-modules-hub/VIRGO2/VIRGO2.py compile -i {input.v_dir} --outputPrefix {params.sample}
-        """
-
-# 4d. run VIRGO2 - taxonomy __________________________________________________________
-
-rule virgo2_taxonomy:
-    input:
-        in_comp = f'{VIRGO_DIR}/02_compile/{DATASET}.summary.NR.txt'
-
-    output:
-        out = f'{VIRGO_DIR}/03_taxonomy/{DATASET}.taxonomy.txt'
-
-    threads:
-        config["virgo2_threads"]
-
-    params:
-        sample = f'{VIRGO_DIR}/03_taxonomy/{DATASET}'
-
-    shell:
-        """
-        python /Users/ngarcia-gonzalez/Desktop/RESEARCH/snakemake-modules-hub/VIRGO2/VIRGO2.py taxonomy -i {input.in_comp} --outputPrefix {params.sample}
-        """
-
-rule virgo2_taxonomy_counts:
-    input:
-        in_comp = f'{VIRGO_DIR}/02_compile/{DATASET}.summary.NR.txt'
-
-    output:
-        out = f'{VIRGO_DIR}/03_taxonomy/{DATASET}.readCount.csv'
-
-    threads:
-        config["virgo2_threads"]
-
-    params:
-        sample = f'{VIRGO_DIR}/03_taxonomy/{DATASET}'
-
-    shell:
-        """
-        python /Users/ngarcia-gonzalez/Desktop/RESEARCH/snakemake-modules-hub/VIRGO2/VIRGO2.py taxonomy -i {input.in_comp} --outputPrefix {params.sample} --readCounts 1
-        """
-
-
-
-# 5a. CST with Valencia_____________________________________________________________
-
-rule correc_virgo_taxa_names:
-    input:
-        in_virgo = f'{VIRGO_DIR}/03_taxonomy/{DATASET}.virgo2.readCount.csv'
-    output:
-        out = temp(f'{VIRGO_DIR}/03_taxonomy/{DATASET}.virgo2.readCount.taxacorrected.csv')
-
-    params:
-        taxa_names_to_change = VIRGOTAXA_TO_RENAME
-
-    shell:
-        """
-        python {SCRIPTS_DIR}/virgo2_correct_taxa_names.py \
-            -i {input.in_virgo} \
-            -o {output.out} \
-            -t {params.taxa_names_to_change}
-        """
-
-rule virgo2_add_read_count:
-    #A read_count column was added as required by VALENCIA:
-    input:
-        in_virgo = f'{VIRGO_DIR}/03_taxonomy/{DATASET}.virgo2.readCount.taxacorrected.csv'
-
-    output:
-        out = f'{VIRGO_DIR}/03_taxonomy/{DATASET}.virgo2.readCount.VLC.csv'
-
-    shell:
-        """
-        python {SCRIPTS_DIR}/virgo2_add_read_count.py \
-            -i {input.in_virgo} \
-            -o {output.out}
-        """
-
-rule valencia_cst:
-    input:
-        in_virgo =  f'{VIRGO_DIR}/03_taxonomy/{DATASET}.virgo2.readCount.VLC.csv'
-    output:
-        out = f'{VALENCIA_DIR}/{DATASET}_VALENCIA.csv'
-    params:
-        ref =  VLC_REF
-    shell:
-        """
-        python Valencia.py \
-            -ref {params.ref} \
-            -i {input.in_virgo} \
-            -o {output.out}
-   """
-
-
-# 6. mgCST with VISTA_____________________________________________________________
-
-rule vista_mgcst:
-    input:
-        in_virgo = f'{VIRGO_DIR}/02_compile/{DATASET}.summary.NR.txt.gz'
-
-    output:
-        out = f'{VISTA_DIR}/norm_counts_genes_{DATASET_NAME}.csv'
-    params:
-        vista_data = VISTA_DIR
-    shell:
-        """
-        Rscript run_VISTA.R {input.in_virgo} {params.vista_data}
-        """
+        expand(f'{FASTP_QC_DIR}/{{sample}}_report.json', sample=SAMPLES),
+        expand(f'{FASTP_QC_DIR}/{{sample}}_report.tsv', sample=SAMPLES),
+        f'{FASTP_QC_DIR}/multiqc_report.html',
+        expand(f'{FASTP_FILTER_DIR}/{{sample}}_report.json', sample=SAMPLES),
+        expand(f'{FASTP_FILTER_DIR}/{{sample}}_report.tsv', sample=SAMPLES),
+        expand(f'{FASTP_FILTER_DIR}/{{sample}}.fastp_filter.unpaired.fastq.gz', sample=SAMPLES),
+        f'{FASTP_FILTER_DIR}/multiqc_report.html',
+        expand(f'{CLEANIFIER_DIR}/{{sample}}.cleanifier.R1.fastq.gz', sample=SAMPLES),
+        expand(f'{CLEANIFIER_DIR}/{{sample}}.cleanifier.R2.fastq.gz', sample=SAMPLES),
+        expand(f'{CLEANIFIER_DIR}/qc/{{sample}}.cleanifier.seqkit_stats.txt', sample=SAMPLES),
+        expand(f'{VIRGO2_DIR}/01_map/{{sample}}.VOG_counts.out', sample=SAMPLES),
+        f'{VIRGO2_DIR}/02_compile/{DATASET}.summary.NR.txt',
+        f'{VIRGO2_DIR}/03_taxonomy/{DATASET}.relAbund.csv',
+        f'{VIRGO2_DIR}/03_taxonomy/{DATASET}.readCount.csv',
+        f'{VALENCIA_DIR}/{DATASET}.VALENCIA.CST.csv',
+        f'{VISTA_DIR}/VISTA.log'

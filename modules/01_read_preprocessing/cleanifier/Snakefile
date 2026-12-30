@@ -3,7 +3,7 @@ input_dir = config["input_dir"]
 read_pattern = config["pairend_extension_pattern"]
 extension = config["input_extension"]
 unpaired_pattern = config.get("unpaired_input_pattern")
-cleanifier_dir = f'{config["out_dir"]}/cleanifier'
+cleanifier_dir = f'{config["out_dir"]}/03_cleanifier'
 cleanifier_index = config["cleanifier_index"]
 
 if "{read}" not in read_pattern:
@@ -20,7 +20,7 @@ def cleanifier_targets(wildcards):
     targets = expand(f"{cleanifier_dir}/{{sample}}.cleanifier.R{{read}}.fastq.gz", sample=samples, read=[1, 2])
     if unpaired_pattern:
         targets += expand(f"{cleanifier_dir}/{{sample}}.cleanifier.unpaired.fastq.gz", sample=samples)
-    return targets + expand(f"{cleanifier_dir}/qc/{{sample}}.cleanifier.seqkit_stats.txt", sample=samples)
+    return targets
 
 
 rule all:
@@ -46,8 +46,8 @@ rule cleanifier_paired:
         cleanifier filter --index {params.index:q} -T {threads} --compression gz \
             --compression-threads {threads} --compression-level 9 --threshold 0.5 \
             --fastq {input.r1:q} --pairs {input.r2:q} --out {params.prefix:q}
-        mv {params.prefix:q}_1_keep.fq.gz {output.r1:q}
-        mv {params.prefix:q}_2_keep.fq.gz {output.r2:q}
+        mv {params.prefix:q}_1_keep.fastq.gz {output.r1}
+        mv {params.prefix:q}_2_keep.fastq.gz {output.r2}
         """
 
 
@@ -68,17 +68,5 @@ if unpaired_pattern:
             cleanifier filter --index {params.index:q} -T {threads} --compression gz \
                 --compression-threads {threads} --compression-level 9 --threshold 0.5 \
                 --fastq {input.un:q} --out {params.prefix:q}
-            mv {params.prefix:q}_keep.fq.gz {output.un:q}
+            mv {params.prefix:q}_keep.fastq.gz {output.un}
             """
-
-
-rule cleanifier_analytics:
-    input:
-        paired=expand(f"{cleanifier_dir}/{{{{sample}}}}.cleanifier.R{{read}}.fastq.gz", read=[1, 2]),
-        unpaired=f"{cleanifier_dir}/{{sample}}.cleanifier.unpaired.fastq.gz" if unpaired_pattern else []
-    output:
-        stats=f"{cleanifier_dir}/qc/{{sample}}.cleanifier.seqkit_stats.txt"
-    conda:
-        "environment.yaml"
-    shell:
-        "seqkit stats {input:q} > {output.stats:q}"

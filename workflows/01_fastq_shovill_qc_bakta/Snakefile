@@ -36,7 +36,7 @@ checkm2_output = f"{qc_dir}/CheckM2"
 summary_table = config["summary_table"]
 
 module_configs = {
-    "fastp": {
+    "fastp_filter": {
         "sample_file": config["sra_acc_list"],
         "input_dir": input_dir,
         "pairend_extension_pattern": "_{read}",
@@ -98,9 +98,9 @@ module_configs = {
     },
 }
 
-module fastp_module:
+module fastp_filter_module:
     snakefile:
-        "../../modules/01_read_preprocessing/fastp/Snakefile"
+        "../../modules/01_read_preprocessing/fastp_filter/Snakefile"
     config:
         module_configs["fastp"]
 
@@ -147,7 +147,7 @@ module checkm2_module:
         module_configs["checkm2"]
 
 
-use rule * from fastp_module exclude all as fastp_*
+use rule * from fastp_filter_module exclude all as fastp_filter_*
 use rule * from kraken2_module exclude all as kraken2_*
 use rule * from shovill_module exclude all as shovill_*
 use rule * from bakta_module exclude all as bakta_*

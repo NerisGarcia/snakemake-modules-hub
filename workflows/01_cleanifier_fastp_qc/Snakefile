@@ -1,0 +1,70 @@
+# DATASET
+DATASET_NAME = config["dataset_name"]
+DATASET = DATASET_NAME
+
+# SAMPLES
+SAMPLEFILE = config["sample_file"]
+SAMPLES = [line for line in open(SAMPLEFILE).read().splitlines() if line.strip() != ""]
+
+# DIRS
+SCRIPTS_DIR = f'{workflow.basedir}/scripts'
+INPUT_DIR = config["input_dir"]
+GRAL_OUT_DIR = config["out_dir"]
+
+# Actual module output directories (numbered)
+# Note: fastp_qc module always appends /01_fastp_qc to out_dir
+FASTP_QC_PRE_DIR = f'{GRAL_OUT_DIR}/01_fastp_qc'
+CLEANIFIER_DIR = f'{GRAL_OUT_DIR}/03_cleanifier'
+FASTP_QC_DIR = f'{CLEANIFIER_DIR}/01_fastp_qc'
+
+# PARAMS
+CLEANIFIER_INDEX = config["cleanifyer_index"]
+
+# Import modules
+module fastp_qc_pre_module:
+    snakefile: "../../modules/01_read_preprocessing/fastp_qc/Snakefile"
+    config:
+        {"sample_file": SAMPLEFILE, "input_dir": INPUT_DIR,
+         "pairend_extension_pattern": config.get("pairend_extension_pattern", ".R{read}"),
+         "input_extension": config.get("input_extension", ".fastq.gz"),
+         "out_dir": GRAL_OUT_DIR,
+         "fastp": {"extra_args": ""},
+         "threads": config.get("fastp_threads", config.get("threads", 8))}
+
+module cleanifier_module:
+    snakefile: "../../modules/01_read_preprocessing/cleanifier/Snakefile"
+    config:
+        {"sample_file": SAMPLEFILE, "input_dir": INPUT_DIR,
+         "pairend_extension_pattern": config.get("pairend_extension_pattern", ".R{read}"),
+         "input_extension": config.get("input_extension", ".fastq.gz"),
+         "out_dir": GRAL_OUT_DIR,
+         "cleanifier_index": CLEANIFIER_INDEX,
+         "threads": config.get("cleanifier_threads", config.get("threads", 16))}
+
+module fastp_qc_module:
+    snakefile: "../../modules/01_read_preprocessing/fastp_qc/Snakefile"
+    config:
+        {"sample_file": SAMPLEFILE, "input_dir": CLEANIFIER_DIR,
+         "pairend_extension_pattern": ".cleanifier.R{read}",
+         "input_extension": ".fastq.gz",
+         "out_dir": CLEANIFIER_DIR,
+         "fastp": {"extra_args": ""},
+         "threads": config.get("fastp_threads", config.get("threads", 8))}
+
+use rule * from fastp_qc_pre_module exclude all as fastp_qc_pre_*
+use rule * from cleanifier_module exclude all as cleanifier_*
+use rule * from fastp_qc_module exclude all as fastp_qc_*
+
+rule all:
+    default_target: True
+    input:
+        expand(f'{FASTP_QC_PRE_DIR}/{{sample}}_report.json', sample=SAMPLES),
+        expand(f'{FASTP_QC_PRE_DIR}/{{sample}}_report.tsv', sample=SAMPLES),
+        f'{FASTP_QC_PRE_DIR}/multiqc_report.html',
+        expand(f'{CLEANIFIER_DIR}/{{sample}}.cleanifier.R1.fastq.gz', sample=SAMPLES),
+        expand(f'{CLEANIFIER_DIR}/{{sample}}.cleanifier.R2.fastq.gz', sample=SAMPLES),
+        expand(f'{FASTP_QC_DIR}/{{sample}}_report.json', sample=SAMPLES),
+        expand(f'{FASTP_QC_DIR}/{{sample}}_report.tsv', sample=SAMPLES),
+        f'{FASTP_QC_DIR}/multiqc_report.html',
+
+

@@ -1,0 +1,7 @@
+name: cleanifier_fastp_qc_workflow
+channels:
+  - bioconda
+  - conda-forge
+  - defaults
+dependencies:
+  - snakemake

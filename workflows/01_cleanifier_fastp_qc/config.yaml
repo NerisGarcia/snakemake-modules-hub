@@ -1,0 +1,25 @@
+# Dataset name
+dataset_name: cleanifier_fastp_qc
+
+# Input Files
+sample_file: /path/to/sample_names.list
+input_dir: /path/to/raw_reads
+out_dir: /path/to/output
+
+# ============================================================
+# FILE PATTERNS
+# ============================================================
+pairend_extension_pattern: .R{read}
+input_extension: .fastq.gz
+
+# ============================================================
+# DEPENDENCIES
+# ============================================================
+cleanifyer_index: /path/to/cleanifier/index
+
+# ============================================================
+# THREADING
+# ============================================================
+threads: 8
+cleanifier_threads: 16
+fastp_threads: 8

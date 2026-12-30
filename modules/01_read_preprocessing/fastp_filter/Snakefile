@@ -1,0 +1,96 @@
+sample_file = config["sample_file"]
+input_dir = config["input_dir"]
+read_pattern = config["pairend_extension_pattern"]
+extension = config["input_extension"]
+fastp_filter_dir = f'{config["out_dir"]}/02_fastp_filter'
+extra_args = config["fastp"]["extra_args"]
+
+if "{read}" not in read_pattern:
+    raise ValueError("pairend_extension_pattern must contain {read}")
+
+
+def fastp_targets(wildcards):
+    with open(sample_file) as handle:
+        samples = [line.strip() for line in handle if line.strip() and not line.lstrip().startswith("#")]
+    if not samples or len(samples) != len(set(samples)):
+        raise ValueError(f"sample_file must contain unique sample IDs: {sample_file}")
+    return (
+        expand(f"{fastp_filter_dir}/{{sample}}.fastp_filter.R{{read}}{extension}", sample=samples, read=[1, 2])
+        + expand(f"{fastp_filter_dir}/{{sample}}.fastp_filter.unpaired{extension}", sample=samples)
+        + expand(f"{fastp_filter_dir}/{{sample}}_report.{{suffix}}", sample=samples, suffix=["json", "html", "tsv"])
+        + [f"{fastp_filter_dir}/multiqc_report.html"]
+    )
+
+
+def get_samples():
+    with open(sample_file) as handle:
+        return [line.strip() for line in handle if line.strip() and not line.lstrip().startswith("#")]
+
+
+rule all:
+    input:
+        fastp_targets
+
+
+rule fastp:
+    input:
+        r1=f"{input_dir}/{{sample}}{read_pattern.replace('{read}', '1')}{extension}",
+        r2=f"{input_dir}/{{sample}}{read_pattern.replace('{read}', '2')}{extension}"
+    output:
+        r1=f"{fastp_filter_dir}/{{sample}}.fastp_filter.R1{extension}",
+        r2=f"{fastp_filter_dir}/{{sample}}.fastp_filter.R2{extension}",
+        un1=temp(f"{fastp_filter_dir}/{{sample}}.fastp_filter.unpaired.R1{extension}"),
+        un2=temp(f"{fastp_filter_dir}/{{sample}}.fastp_filter.unpaired.R2{extension}"),
+        json=f"{fastp_filter_dir}/{{sample}}_report.json",
+        html=f"{fastp_filter_dir}/{{sample}}_report.html"
+    threads: config["threads"]
+    params:
+        extra_args=extra_args
+    conda:
+        "environment.yaml"
+    shell:
+        """
+        fastp --in1 {input.r1:q} --in2 {input.r2:q} \
+            --out1 {output.r1:q} --out2 {output.r2:q} \
+            --unpaired1 {output.un1:q} --unpaired2 {output.un2:q} \
+            --json {output.json:q} --html {output.html:q} \
+            --thread {threads} {params.extra_args}
+        """
+
+
+rule fastp_report:
+    input:
+        json=f"{fastp_filter_dir}/{{sample}}_report.json"
+    output:
+        tsv=f"{fastp_filter_dir}/{{sample}}_report.tsv"
+    params:
+        delimiter="\t"
+    conda:
+        "environment.yaml"
+    script:
+        "scripts/fastp_json_to_csv.py"
+
+
+rule cat_fastq_unpaired:
+    input:
+        un1=f"{fastp_filter_dir}/{{sample}}.fastp_filter.unpaired.R1{extension}",
+        un2=f"{fastp_filter_dir}/{{sample}}.fastp_filter.unpaired.R2{extension}"
+    output:
+        un=f"{fastp_filter_dir}/{{sample}}.fastp_filter.unpaired{extension}"
+    shell:
+        "cat {input.un1:q} {input.un2:q} > {output.un:q}"
+
+
+rule multiqc:
+    input:
+        expand(f"{fastp_filter_dir}/{{sample}}_report.json", sample=get_samples())
+    output:
+        f"{fastp_filter_dir}/multiqc_report.html"
+    params:
+        filter_dir=fastp_filter_dir
+    conda:
+        "environment.yaml"
+    shell:
+        """
+        multiqc -n multiqc_report.html -o {params.filter_dir:q} {params.filter_dir:q}
+        """

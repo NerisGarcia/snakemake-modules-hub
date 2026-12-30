@@ -1,0 +1,6 @@
+sample_file: ""
+dataset_name: ""
+virgo2_summary_file: ""
+out_dir: ""
+path_vista_ex: "run_VISTA.R"
+path_vista_data_dir: ""

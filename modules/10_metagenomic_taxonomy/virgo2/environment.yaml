@@ -2,9 +2,12 @@ name: virgo2
 channels:
   - conda-forge
   - bioconda
+  - defaults
 dependencies:
-  - python
-  - fastp
-  - cleanifier
-  - kraken2
   - seqkit
+  - bowtie2=2.5.5  
+  - pandas
+  - samtools=1.24
+  - gzip
+  - git
+  - numpy

@@ -1,0 +1,26 @@
+name: vista_env
+channels:
+  - conda-forge
+  - bioconda
+  - defaults
+dependencies:
+  - python>=3.8
+  - matplotlib
+  - r-base>=4.3
+  - r-ggplot2
+  - r-reshape2
+  - r-gridextra
+  - r-randomforestsrc
+  - r-pheatmap
+  - r-data.table
+  - r-dplyr
+  - r-r.utils
+  - seaborn
+  - numpy
+  - pandas
+  - scipy
+  - plotly
+  - streamlit
+  - pip
+  - pip:
+    - streamlit-pdf-viewer
